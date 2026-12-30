@@ -1,0 +1,38 @@
+﻿name: Sync Official AMFI Daily NAV Snapshots
+
+on:
+  schedule:
+    # Twice daily (every day): 17:30 UTC (11:00 PM IST) & 03:00 UTC (8:30 AM IST)
+    - cron: '30 17 * * *'
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync-amfi:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Fetch AMFI NAVAll.txt & build snapshots
+        run: node scripts/build-amfi-nav.js .
+
+      - name: Commit & push updated snapshots
+        run: |
+          git config user.name "amfi-nav-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add mf-nav-all.json mf-nav-compact.json
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "chore(nav): update AMFI snapshots $(date -u +%Y-%m-%d)"
+            git push origin main
+          fi
