@@ -16,3 +16,7 @@ Runs automatically twice daily via GitHub Actions:
 - `03:00 UTC` (**8:30 AM IST**)
 
 Each scheme tracks its own `prevNav` / `prevDate` independently, preserving the true previous trading day across weekends, market holidays, and liquid funds.
+
+## License
+
+[MIT](LICENSE) — © 2026 Harshit Bansal. Data sourced from AMFI India public `NAVAll.txt`.
