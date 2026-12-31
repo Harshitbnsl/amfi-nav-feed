@@ -135,7 +135,50 @@ async function main() {
   fs.mkdirSync(outDir, { recursive: true });
   fs.writeFileSync(path.join(outDir, 'mf-nav-all.json'), JSON.stringify(parsed.all), 'utf8');
   fs.writeFileSync(path.join(outDir, 'mf-nav-compact.json'), JSON.stringify(parsed.compact), 'utf8');
-  console.log(`Wrote ${parsed.count} schemes (${parsed.withPrev} with prevNav) to ${outDir}`);
+
+  // Rolling 14-day exact-date history snapshots (history/YYYY-MM-DD.json) for zero-CORS back-dated lookups.
+  const KEEP_HISTORY_DAYS = 14;
+  const histDir = path.join(outDir, 'history');
+  fs.mkdirSync(histDir, { recursive: true });
+  const byDate = new Map();
+  for (const [code, tuple] of Object.entries(parsed.compact.navs)) {
+    const nav = Number(tuple[0]);
+    const dateIso = String(tuple[1] || '');
+    if (nav > 0 && /^\d{4}-\d{2}-\d{2}$/.test(dateIso)) {
+      if (!byDate.has(dateIso)) byDate.set(dateIso, {});
+      byDate.get(dateIso)[code] = nav;
+    }
+    const prevNav = Number(tuple[2]);
+    const prevDate = String(tuple[3] || '');
+    if (prevNav > 0 && /^\d{4}-\d{2}-\d{2}$/.test(prevDate)) {
+      if (!byDate.has(prevDate)) byDate.set(prevDate, {});
+      byDate.get(prevDate)[code] = prevNav;
+    }
+  }
+  const cutoffDate = new Date(Date.now() - KEEP_HISTORY_DAYS * 86400000).toISOString().slice(0, 10);
+  let histFilesWritten = 0;
+  for (const [dateIso, navMap] of byDate.entries()) {
+    if (dateIso < cutoffDate) continue;
+    const fpath = path.join(histDir, `${dateIso}.json`);
+    let merged = {};
+    if (fs.existsSync(fpath)) {
+      try {
+        const existing = JSON.parse(fs.readFileSync(fpath, 'utf8'));
+        if (existing && typeof existing.navs === 'object') merged = existing.navs;
+      } catch { /* overwrite corrupt file */ }
+    }
+    Object.assign(merged, navMap);
+    fs.writeFileSync(fpath, JSON.stringify({ date: dateIso, count: Object.keys(merged).length, navs: merged }), 'utf8');
+    histFilesWritten++;
+  }
+  // Prune files older than KEEP_HISTORY_DAYS
+  for (const name of fs.readdirSync(histDir)) {
+    const m = name.match(/^(\d{4}-\d{2}-\d{2})\.json$/);
+    if (m && m[1] < cutoffDate) {
+      fs.rmSync(path.join(histDir, name), { force: true });
+    }
+  }
+  console.log(`Wrote ${parsed.count} schemes (${parsed.withPrev} with prevNav), updated ${histFilesWritten} history day file(s) in ${outDir}`);
 }
 
 if (require.main === module) {
